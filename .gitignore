@@ -7,3 +7,14 @@ reports/
 # Temporary logs / outputs
 *.log
 *.tmp
+
+# Python cache & build outputs
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+
+# Local Chrome profile & admin scheduler config (may contain API key)
+.meet-profile/
+admin-schedule.json

@@ -17,6 +17,7 @@ const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { reportPlatformHealth } = require('./platform_health_reporter.cjs');
 
 const APP_DIR = path.resolve(__dirname, '..', 'Sutra-AI-APP');
 const ELECTRON_BIN = require(path.join(APP_DIR, 'node_modules', 'electron'));
@@ -191,6 +192,8 @@ function generateReportHtml(outDir, results) {
 }
 
 async function main() {
+  const startedAt = Date.now();
+  await reportPlatformHealth('zoom', { status: 'testing', result: 'Running Zoom screen share concealment verification' });
   console.log('================================================================');
   console.log(' Zoom Screen Share + RM Overlay Concealment Verification');
   console.log('================================================================\n');
@@ -224,7 +227,7 @@ async function main() {
   record(`Zoom ${shareMode} share — active in live meeting`, 'sharing',
     shareRes ? shareRes.status : 'error', isSharing, shareRes && shareRes.message ? shareRes.message : '');
   if (!isSharing) {
-    try { runPython('zoom_manager.py', ['end_meeting']); } catch {}
+    try { runPython('zoom_manager.py', ['close_app']); } catch {}
     generateReportHtml(OUT, results);
     console.error('\nABORTED: Zoom share failed to start. See report:', path.join(OUT, 'report.html'));
     process.exit(1);
@@ -324,7 +327,7 @@ async function main() {
     try { await app.close(); } catch {}
     try { mock.kill(); } catch {}
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
-    try { runPython('zoom_manager.py', ['end_meeting']); } catch {}
+    try { runPython('zoom_manager.py', ['close_app']); } catch {}
   }
 
   // ───────── Step 5: Generate Report ─────────
@@ -336,10 +339,22 @@ async function main() {
   console.log('================================================================\n');
 
   const failed = results.filter(r => r.status === 'FAIL');
+  const elapsedMs = Date.now() - startedAt;
   if (failed.length > 0) {
+    await reportPlatformHealth('zoom', {
+      status: 'failed',
+      latencyMs: elapsedMs,
+      result: `${results.length - failed.length}/${results.length} checks passed`,
+      error: failed.map(f => `${f.name}: ${f.actual}`).join('; '),
+    });
     console.error(`FAILED: ${failed.length} of ${results.length} test(s) failed.`);
     process.exit(1);
   } else {
+    await reportPlatformHealth('zoom', {
+      status: 'operational',
+      latencyMs: elapsedMs,
+      result: `${results.length}/${results.length} checks passed — RM overlay 100% concealed in Zoom screen share`,
+    });
     console.log(`SUCCESS: All ${results.length} test(s) passed!`);
   }
 }

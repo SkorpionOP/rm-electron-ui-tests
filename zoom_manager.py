@@ -128,13 +128,56 @@ def find_win(cls_substr, visible_only=True):
             return w
     return None
 
+def find_zoom_exe():
+    candidates = [
+        r"C:\Program Files\Zoom\bin\Zoom.exe",
+        r"C:\Program Files (x86)\Zoom\bin\Zoom.exe",
+        os.path.expandvars(r"%APPDATA%\Zoom\bin\Zoom.exe"),
+        os.path.expandvars(r"%LOCALAPPDATA%\Zoom\bin\Zoom.exe"),
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            return p
+    return None
+
+def install_zoom():
+    if find_zoom_exe():
+        return {'status': 'already_installed', 'path': find_zoom_exe()}
+    # 1. Try winget
+    res = subprocess.run(
+        ['winget', 'install', '--id', 'Zoom.Zoom', '-e', '--silent',
+         '--accept-package-agreements', '--accept-source-agreements'],
+        capture_output=True, text=True
+    )
+    if find_zoom_exe():
+        return {'status': 'installed', 'method': 'winget', 'path': find_zoom_exe()}
+    # 2. Fallback: download official ZoomInstallerFull.exe
+    try:
+        import urllib.request
+        import tempfile
+        installer = os.path.join(tempfile.gettempdir(), 'ZoomInstallerFull.exe')
+        urllib.request.urlretrieve('https://zoom.us/client/latest/ZoomInstallerFull.exe', installer)
+        subprocess.run([installer, '/silent', '/norestart'], check=False)
+        for _ in range(30):
+            time.sleep(2)
+            if find_zoom_exe():
+                return {'status': 'installed', 'method': 'installer', 'path': find_zoom_exe()}
+    except Exception as e:
+        return {'status': 'error', 'message': f'Zoom install failed: {e} ({res.stderr or res.stdout})'}
+    return {'status': 'error', 'message': f'Zoom install failed: {res.stderr or res.stdout}'}
+
 def ensure_zoom_open():
     main_wnd = find_win('ZPPTMainFrmWndClassEx', visible_only=False)
     if not main_wnd:
-        zoom_exe = r"C:\Program Files\Zoom\bin\Zoom.exe"
-        if os.path.exists(zoom_exe):
-            subprocess.Popen([zoom_exe], cwd=r"C:\Program Files\Zoom\bin")
-            for _ in range(15):
+        zoom_exe = find_zoom_exe()
+        if not zoom_exe:
+            ires = install_zoom()
+            if ires.get('status') == 'error':
+                return ires
+            zoom_exe = find_zoom_exe()
+        if zoom_exe and os.path.exists(zoom_exe):
+            subprocess.Popen([zoom_exe], cwd=os.path.dirname(zoom_exe))
+            for _ in range(20):
                 time.sleep(1)
                 main_wnd = find_win('ZPPTMainFrmWndClassEx', visible_only=False)
                 if main_wnd:
@@ -347,6 +390,11 @@ def get_share_panel():
     toolbar = find_win('ZPFloatToolbarClass')
     return {'status': 'ok' if (toolbar or preview) else 'not_found', 'toolbar': toolbar, 'preview': preview}
 
+def close_zoom():
+    end_meeting()
+    subprocess.run(['taskkill', '/F', '/IM', 'Zoom.exe'], capture_output=True, text=True)
+    return {'status': 'closed'}
+
 if __name__ == '__main__':
     action = sys.argv[1] if len(sys.argv) > 1 else 'status'
     if action == 'status':
@@ -355,6 +403,8 @@ if __name__ == '__main__':
         print(json.dumps({'total': len(wins), 'visible': len(vis), 'windows': vis}))
     elif action == 'open':
         print(json.dumps(ensure_zoom_open()))
+    elif action == 'install':
+        print(json.dumps(install_zoom()))
     elif action == 'start_meeting':
         print(json.dumps(start_new_meeting()))
     elif action == 'start_share':
@@ -366,3 +416,5 @@ if __name__ == '__main__':
         print(json.dumps(stop_screen_share()))
     elif action == 'end_meeting':
         print(json.dumps(end_meeting()))
+    elif action == 'close_app':
+        print(json.dumps(close_zoom()))
