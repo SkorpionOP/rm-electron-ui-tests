@@ -100,6 +100,8 @@ def run_scheduled_headless():
         lines.append(msg)
 
     common_env = {}
+    if cfg.get("rm_app_dir"):
+        common_env["RM_APP_DIR"] = cfg["rm_app_dir"].strip()
     if cfg.get("backend_url"):
         common_env["PLATFORM_HEALTH_URL"] = cfg["backend_url"].strip()
     if cfg.get("automation_key"):
@@ -146,7 +148,7 @@ class AdminSchedulerApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_TITLE)
-        self.root.geometry("820x680")
+        self.root.geometry("880x820")
         self.root.configure(bg="#0f172a")
         self.cfg = load_config()
         self.running = False
@@ -320,6 +322,7 @@ class AdminSchedulerApp:
     def _current_cfg(self):
         cfg = {
             "project_dir": self.var_proj.get().strip(),
+            "rm_app_dir": self.cfg.get("rm_app_dir", r"C:\Users\user\Documents\SUTRA-AI\Sutra-AI-APP"),
             "run_zoom": self.var_zoom.get(),
             "zoom_mode": self.var_zoom_mode.get(),
             "run_webex": self.var_webex.get(),
@@ -402,6 +405,8 @@ class AdminSchedulerApp:
             return
 
         common_env = {}
+        if cfg.get("rm_app_dir"):
+            common_env["RM_APP_DIR"] = cfg["rm_app_dir"]
         if cfg.get("backend_url"):
             common_env["PLATFORM_HEALTH_URL"] = cfg["backend_url"]
         if cfg.get("automation_key"):

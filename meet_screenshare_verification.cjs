@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 const { reportPlatformHealth } = require('./platform_health_reporter.cjs');
 
-const APP_DIR = path.resolve(__dirname, '..', 'Sutra-AI-APP');
+const APP_DIR = process.env.RM_APP_DIR ? path.resolve(process.env.RM_APP_DIR) : path.resolve(__dirname, '..', 'Sutra-AI-APP');
 const ELECTRON_BIN = require(path.join(APP_DIR, 'node_modules', 'electron'));
 const CHROME_BIN = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MEET_PROFILE_DIR = path.join(__dirname, '.meet-profile');
