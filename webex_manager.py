@@ -485,9 +485,28 @@ def end_meeting():
     return {'status': 'no_meeting'}
 
 def close_webex():
-    end_meeting()
-    for exe in ('CiscoCollabHost.exe', 'WebexHost.exe', 'Webex.exe'):
-        subprocess.run(['taskkill', '/F', '/IM', exe], capture_output=True, text=True)
+    try:
+        end_meeting()
+    except Exception:
+        pass
+    exes = (
+        'wmlhost.exe',
+        'WebexHost.exe',
+        'CiscoWebExStart.exe',
+        'atmgr.exe',
+        'CiscoCollabHost.exe',
+        'Webex.exe',
+    )
+    for _ in range(2):
+        for exe in exes:
+            subprocess.run(['taskkill', '/F', '/T', '/IM', exe], capture_output=True, text=True)
+        # Also kill any remaining process whose path is inside Cisco Spark or WebEx
+        subprocess.run(
+            ['powershell', '-NoProfile', '-Command',
+             'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -match "Cisco Spark|WebEx" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }'],
+            capture_output=True, text=True
+        )
+        time.sleep(0.4)
     return {'status': 'closed'}
 
 if __name__ == '__main__':
