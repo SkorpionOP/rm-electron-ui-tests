@@ -17,7 +17,7 @@ const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { reportPlatformHealth } = require('./platform_health_reporter.cjs');
+const { reportPlatformHealth, uploadPlatformReport, listScreenshots, RunAborted, publishFailedRun } = require('./platform_health_reporter.cjs');
 
 const APP_DIR = process.env.RM_APP_DIR ? path.resolve(process.env.RM_APP_DIR) : path.resolve(__dirname, '..', 'Sutra-AI-APP');
 const ELECTRON_BIN = require(path.join(APP_DIR, 'node_modules', 'electron'));
@@ -25,11 +25,13 @@ const CHROME_BIN = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MEET_PROFILE_DIR = path.join(__dirname, '.meet-profile');
 
 const TIMESTAMP = new Date().toISOString().replace(/[:.]/g, '-');
-const OUT = path.join(__dirname, 'reports', `meet-screenshare-${TIMESTAMP}`);
+const REPORTS_DIR = process.env.RM_REPORTS_DIR ? path.resolve(process.env.RM_REPORTS_DIR) : path.join(__dirname, 'reports');
+const OUT = path.join(REPORTS_DIR, `meet-screenshare-${TIMESTAMP}`);
 const SHOTS = path.join(OUT, 'screenshots');
 const MOCK_PORT = 48892;
 
 const results = [];
+const RUN_STARTED_AT = Date.now();
 let currentSection = 'init';
 
 function record(name, expected, actual, pass, details = '') {
@@ -154,7 +156,7 @@ function generateReportHtml(outDir, results) {
 }
 
 async function main() {
-  const startedAt = Date.now();
+  const startedAt = RUN_STARTED_AT;
   await reportPlatformHealth('google-meet', { status: 'testing', result: 'Running Google Meet screen share concealment verification' });
   console.log('================================================================');
   console.log(' Google Meet Screen Share + RM Overlay Concealment Verification');
@@ -190,8 +192,7 @@ async function main() {
   if (!browser) {
     try { chromeProc.kill(); } catch {}
     record('Google Chrome — launched for Meet', 'CDP connected', 'failed to connect', false);
-    generateReportHtml(OUT, results);
-    process.exit(1);
+    throw new RunAborted('Google Chrome did not accept the DevTools connection for Meet.');
   }
 
   const chromeCtx = browser.contexts()[0];
@@ -211,9 +212,7 @@ async function main() {
     const onMeet = meetPage.url().includes('meet.google.com') && !meetPage.url().includes('accounts.google.com');
     record('Google Meet — opened and signed in', 'meet.google.com', meetPage.url(), onMeet);
     if (!onMeet) {
-      generateReportHtml(OUT, results);
-      console.error('\nABORTED: Google Meet sign-in did not complete. See report:', path.join(OUT, 'report.html'));
-      process.exit(1);
+      throw new RunAborted('Google Meet sign-in did not complete.');
     }
 
     // Dismiss any "Got it" / "Dismiss" onboarding prompts and click Join if on pre-join screen
@@ -231,9 +230,7 @@ async function main() {
     const inMeeting = await presentBtn.isVisible().catch(() => false);
     record('Google Meet — entered live meeting', 'in meeting', inMeeting ? 'in meeting' : 'not in meeting', inMeeting);
     if (!inMeeting) {
-      generateReportHtml(OUT, results);
-      console.error('\nABORTED: Could not enter Google Meet room. See report:', path.join(OUT, 'report.html'));
-      process.exit(1);
+      throw new RunAborted('Could not enter Google Meet room.');
     }
 
     // Start presenting screen
@@ -251,9 +248,7 @@ async function main() {
     const isPresenting = await stopPresentBtn.isVisible().catch(() => false);
     record('Google Meet — screen presenting active', 'presenting', isPresenting ? 'presenting' : 'not presenting', isPresenting);
     if (!isPresenting) {
-      generateReportHtml(OUT, results);
-      console.error('\nABORTED: Google Meet screen sharing did not start. See report:', path.join(OUT, 'report.html'));
-      process.exit(1);
+      throw new RunAborted('Google Meet screen sharing did not start.');
     }
 
     const shot1 = path.join(SHOTS, '1-meet-presenting.png');
@@ -333,6 +328,7 @@ async function main() {
   }
 
   generateReportHtml(OUT, results);
+  await uploadPlatformReport('google-meet', { results, screenshots: listScreenshots(SHOTS), startedAt });
   console.log(`\nReport generated: ${path.join(OUT, 'report.html')}\n`);
 
   const failed = results.filter(r => r.status === 'FAIL');
@@ -356,7 +352,15 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Test run failed with error:', err);
+main().catch(async (err) => {
+  if (err instanceof RunAborted) console.error(`\nABORTED: ${err.message}`);
+  else console.error('Test run failed with error:', err);
+  try {
+    generateReportHtml(OUT, results);
+    console.error('See report:', path.join(OUT, 'report.html'));
+    await publishFailedRun('google-meet', { err, results, screenshots: listScreenshots(SHOTS), startedAt: RUN_STARTED_AT });
+  } catch (e) {
+    console.error('Could not publish the failed run:', e);
+  }
   process.exit(1);
 });

@@ -17,17 +17,19 @@ const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { reportPlatformHealth } = require('./platform_health_reporter.cjs');
+const { reportPlatformHealth, uploadPlatformReport, listScreenshots, RunAborted, publishFailedRun } = require('./platform_health_reporter.cjs');
 
 const APP_DIR = process.env.RM_APP_DIR ? path.resolve(process.env.RM_APP_DIR) : path.resolve(__dirname, '..', 'Sutra-AI-APP');
 const ELECTRON_BIN = require(path.join(APP_DIR, 'node_modules', 'electron'));
 
 const TIMESTAMP = new Date().toISOString().replace(/[:.]/g, '-');
-const OUT = path.join(__dirname, 'reports', `zoom-screenshare-${TIMESTAMP}`);
+const REPORTS_DIR = process.env.RM_REPORTS_DIR ? path.resolve(process.env.RM_REPORTS_DIR) : path.join(__dirname, 'reports');
+const OUT = path.join(REPORTS_DIR, `zoom-screenshare-${TIMESTAMP}`);
 const SHOTS = path.join(OUT, 'screenshots');
 const MOCK_PORT = 48890;
 
 const results = [];
+const RUN_STARTED_AT = Date.now();
 let currentSection = 'init';
 
 function record(name, expected, actual, pass, details = '') {
@@ -192,7 +194,7 @@ function generateReportHtml(outDir, results) {
 }
 
 async function main() {
-  const startedAt = Date.now();
+  const startedAt = RUN_STARTED_AT;
   await reportPlatformHealth('zoom', { status: 'testing', result: 'Running Zoom screen share concealment verification' });
   console.log('================================================================');
   console.log(' Zoom Screen Share + RM Overlay Concealment Verification');
@@ -216,9 +218,7 @@ async function main() {
   record('Zoom Meeting — started and connected', 'in_meeting',
     meetRes ? meetRes.status : 'error', inMeeting, meetRes && meetRes.message ? meetRes.message : '');
   if (!inMeeting) {
-    generateReportHtml(OUT, results);
-    console.error('\nABORTED: Zoom meeting failed to start. See report:', path.join(OUT, 'report.html'));
-    process.exit(1);
+    throw new RunAborted('Zoom meeting failed to start.');
   }
 
   console.log(`3. Starting live Zoom share (mode: ${shareMode})...`);
@@ -228,9 +228,7 @@ async function main() {
     shareRes ? shareRes.status : 'error', isSharing, shareRes && shareRes.message ? shareRes.message : '');
   if (!isSharing) {
     try { runPython('zoom_manager.py', ['close_app']); } catch {}
-    generateReportHtml(OUT, results);
-    console.error('\nABORTED: Zoom share failed to start. See report:', path.join(OUT, 'report.html'));
-    process.exit(1);
+    throw new RunAborted('Zoom share failed to start.');
   }
 
   await sleep(1000);
@@ -333,6 +331,7 @@ async function main() {
   // ───────── Step 5: Generate Report ─────────
   console.log('\n6. Generating comprehensive HTML report...');
   generateReportHtml(OUT, results);
+  await uploadPlatformReport('zoom', { results, screenshots: listScreenshots(SHOTS), startedAt });
   console.log('================================================================');
   console.log(`Report generated successfully at:`);
   console.log(`  ${path.join(OUT, 'report.html')}`);
@@ -359,7 +358,15 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Test run failed with error:', err);
+main().catch(async (err) => {
+  if (err instanceof RunAborted) console.error(`\nABORTED: ${err.message}`);
+  else console.error('Test run failed with error:', err);
+  try {
+    generateReportHtml(OUT, results);
+    console.error('See report:', path.join(OUT, 'report.html'));
+    await publishFailedRun('zoom', { err, results, screenshots: listScreenshots(SHOTS), startedAt: RUN_STARTED_AT });
+  } catch (e) {
+    console.error('Could not publish the failed run:', e);
+  }
   process.exit(1);
 });
