@@ -80,7 +80,8 @@ async function runHarness(opts = {}) {
   const APP_DIR = opts.appDir || findAppDir();
   const ELECTRON_BIN = resolveElectron(APP_DIR);
   const MOCK_PORT = opts.mockPort || 48888;
-  const OUT = opts.outDir || path.join(__dirname, 'reports', new Date().toISOString().replace(/[:.]/g, '-'));
+  const REPORTS_DIR = process.env.RM_REPORTS_DIR ? path.resolve(process.env.RM_REPORTS_DIR) : path.join(__dirname, 'reports');
+  const OUT = opts.outDir || path.join(REPORTS_DIR, 'core-' + new Date().toISOString().replace(/[:.]/g, '-'));
   const SHOTS = path.join(OUT, 'screenshots');
 
   const results = [];
