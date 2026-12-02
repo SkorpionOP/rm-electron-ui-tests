@@ -126,8 +126,8 @@ def perform_install(install_dir, rm_app_dir, sched_time, backend_url, api_key, l
     # Keep the admin's existing choices (suites, schedule, key) when updating an install.
     cfg_path = os.path.join(install_dir, "admin-schedule.json")
     cfg = {
-        "run_zoom": True, "zoom_mode": "window",
-        "run_webex": True, "webex_mode": "window",
+        "run_zoom": True, "zoom_mode": "screen",
+        "run_webex": True, "webex_mode": "screen",
         "run_teams": True, "teams_mode": "screen",
         "run_meet": True, "run_coding": True, "run_core": False,
         "schedule_freq": "DAILY",

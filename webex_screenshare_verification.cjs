@@ -162,7 +162,7 @@ async function main() {
   fs.mkdirSync(SHOTS, { recursive: true });
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-webexshare-'));
 
-  const shareMode = process.env.WEBEX_SHARE_MODE || 'window';
+  const shareMode = process.env.WEBEX_SHARE_MODE || 'screen';
   currentSection = '1. Webex Meeting & Live Share';
   console.log('1. Opening Webex...');
   const webexRes = runPython('webex_manager.py', ['open']);

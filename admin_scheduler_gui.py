@@ -117,9 +117,9 @@ def load_config():
     defaults = {
         "project_dir": proj,
         "rm_app_dir": sibling_app if os.path.isdir(sibling_app) else "",
-        "zoom_mode": "window",
-        "webex_mode": "window",
-        "teams_mode": "window",
+        "zoom_mode": "screen",
+        "webex_mode": "screen",
+        "teams_mode": "screen",
         "schedule_time": "08:30",
         "schedule_freq": "DAILY",
         "backend_url": "https://round-mate-ai.onrender.com",
@@ -194,7 +194,7 @@ def suite_env(cfg, suite):
         if val:
             env[env_k] = val
     if suite.get("mode_env"):
-        env[suite["mode_env"]] = cfg.get(suite["mode_key"], "window")
+        env[suite["mode_env"]] = cfg.get(suite["mode_key"], "screen")
     return env
 
 
@@ -505,6 +505,10 @@ def run_scheduled_headless():
                 continue
             started = time.time()
             rc = run_suite_process(suite_command(suite), proj, suite_env(cfg, suite), log)
+            for proc_name in ("Zoom.exe", "Webex.exe", "ms-teams.exe"):
+                subprocess.run(["taskkill", "/F", "/T", "/IM", proc_name],
+                               capture_output=True, creationflags=NO_WINDOW)
+            time.sleep(1.5)
             if rc != 0:
                 overall_rc = rc
             rep = latest_report(rdir, suite["prefix"], since=started)
@@ -661,8 +665,8 @@ class AdminSchedulerApp:
                 mode_box = tk.Frame(row, bg=C["card"])
                 mode_box.grid(row=0, column=2, rowspan=2, padx=(12, 12))
                 self._label(mode_box, "Share", 8, C["muted"]).pack(anchor="w")
-                current = self.cfg.get(s["mode_key"], "window")
-                label = next((k for k, v in SHARE_MODES.items() if v == current), "Window")
+                current = self.cfg.get(s["mode_key"], "screen")
+                label = next((k for k, v in SHARE_MODES.items() if v == current), "Entire screen")
                 mode_var = tk.StringVar(value=label)
                 ttk.Combobox(mode_box, textvariable=mode_var, values=list(SHARE_MODES),
                              width=12, state="readonly").pack()
@@ -1028,7 +1032,7 @@ class AdminSchedulerApp:
             s = row["suite"]
             cfg[s["cfg"]] = row["var"].get()
             if row["mode"] is not None:
-                cfg[s["mode_key"]] = SHARE_MODES.get(row["mode"].get(), "window")
+                cfg[s["mode_key"]] = SHARE_MODES.get(row["mode"].get(), "screen")
         self.cfg = cfg
         save_config(cfg)
         return cfg
@@ -1182,6 +1186,10 @@ class AdminSchedulerApp:
                 else:
                     started = time.time()
                     rc = run_suite_process(suite_command(s), proj, suite_env(cfg, s), self.append_log)
+                    for proc_name in ("Zoom.exe", "Webex.exe", "ms-teams.exe"):
+                        subprocess.run(["taskkill", "/F", "/T", "/IM", proc_name],
+                                       capture_output=True, creationflags=NO_WINDOW)
+                    time.sleep(1.5)
                     rep = latest_report(rdir, s["prefix"], since=started)
                     outcomes.append({"title": s["title"], "rep": rep, "note": None if rep else "NO REPORT"})
                     if rep:

@@ -204,7 +204,7 @@ async function main() {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-zoomshare-'));
 
   // ───────── Step 1: Launch Zoom Workplace, Start Meeting & Start Share ─────────
-  const shareMode = process.env.ZOOM_SHARE_MODE || 'window'; // 'window' or 'screen'
+  const shareMode = process.env.ZOOM_SHARE_MODE || 'screen'; // 'window' or 'screen'
   currentSection = '1. Zoom Meeting & Live Share';
   console.log('1. Opening Zoom Workplace...');
   const zoomRes = runPython('zoom_manager.py', ['open']);
