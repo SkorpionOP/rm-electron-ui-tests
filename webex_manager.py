@@ -158,6 +158,25 @@ def install_webex():
         return {'status': 'error', 'message': f'Webex install failed: {e} ({res.stderr or res.stdout})'}
     return {'status': 'error', 'message': f'Webex install failed: {res.stderr or res.stdout}'}
 
+def auto_login_webex_if_needed(wnd):
+    email = (os.environ.get('WEBEX_EMAIL') or '').strip()
+    password = (os.environ.get('WEBEX_PASSWORD') or '').strip()
+    if not (email and password):
+        return
+    # If Webex is showing its smaller Sign-in window (no Meetings tab), type email -> Enter -> password -> Enter
+    r = wnd['rect']
+    if (r['right'] - r['left']) < 900:
+        bring_to_front(wnd['hwnd_int'])
+        time.sleep(0.4)
+        click_at((r['left'] + r['right']) // 2, r['top'] + int((r['bottom'] - r['top']) * 0.48))
+        time.sleep(0.3)
+        ps1 = f'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait({json.dumps(email + "{ENTER}")})'
+        subprocess.run(['powershell', '-NoProfile', '-Command', ps1], capture_output=True)
+        time.sleep(3.0)
+        ps2 = f'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait({json.dumps(password + "{ENTER}")})'
+        subprocess.run(['powershell', '-NoProfile', '-Command', ps2], capture_output=True)
+        time.sleep(4.0)
+
 def ensure_webex_open():
     main_wnd = find_main_webex()
     if not main_wnd:
@@ -175,6 +194,7 @@ def ensure_webex_open():
                 if main_wnd:
                     break
     if main_wnd:
+        auto_login_webex_if_needed(main_wnd)
         bring_to_front(main_wnd['hwnd_int'])
         time.sleep(0.3)
         main_wnd = find_main_webex()

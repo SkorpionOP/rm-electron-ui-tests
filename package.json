@@ -8,6 +8,7 @@
     "test:zoom": "node zoom_screenshare_verification.cjs",
     "test:webex": "node webex_screenshare_verification.cjs",
     "test:meet": "node meet_screenshare_verification.cjs",
+    "test:teams": "node teams_screenshare_verification.cjs",
     "test:coding": "node coding_platforms_verification.cjs",
     "pipeline": "node pipeline-runner.cjs",
     "pipeline:daily": "node pipeline-runner.cjs --daily",

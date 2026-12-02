@@ -204,9 +204,32 @@ async function main() {
     await sleep(2500);
 
     if (meetPage.url().includes('accounts.google.com')) {
-      console.log('\n[ACTION REQUIRED] Please sign in to Google in the opened Chrome window (saved to .meet-profile for future runs)...');
-      await meetPage.waitForURL((u) => u.hostname === 'meet.google.com', { timeout: 120000 }).catch(() => {});
-      await sleep(3000);
+      const gEmail = (process.env.GOOGLE_EMAIL || '').trim();
+      const gPass = (process.env.GOOGLE_PASSWORD || '').trim();
+      if (gEmail && gPass) {
+        console.log('Attempting Google auto-login with saved credentials...');
+        try {
+          const emailInput = meetPage.locator('input[type="email"]').first();
+          if (await emailInput.isVisible({ timeout: 5000 }).catch(() => false)) {
+            await emailInput.fill(gEmail);
+            await meetPage.locator('#identifierNext button, button:has-text("Next")').first().click();
+            await sleep(2500);
+          }
+          const passInput = meetPage.locator('input[type="password"]').first();
+          if (await passInput.isVisible({ timeout: 8000 }).catch(() => false)) {
+            await passInput.fill(gPass);
+            await meetPage.locator('#passwordNext button, button:has-text("Next")').first().click();
+            await sleep(4000);
+          }
+        } catch (e) {
+          console.warn('Auto-login step warning:', e.message);
+        }
+      }
+      if (meetPage.url().includes('accounts.google.com')) {
+        console.log('\n[ACTION REQUIRED] Complete sign-in / 2FA in the opened Chrome window (saved to .meet-profile)...');
+        await meetPage.waitForURL((u) => u.hostname === 'meet.google.com', { timeout: 120000 }).catch(() => {});
+        await sleep(3000);
+      }
     }
 
     const onMeet = meetPage.url().includes('meet.google.com') && !meetPage.url().includes('accounts.google.com');

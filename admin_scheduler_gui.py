@@ -44,6 +44,13 @@ SUITES = [
         "prefix": "meet-screenshare-",
     },
     {
+        "key": "teams", "cfg": "run_teams", "default": True,
+        "title": "Microsoft Teams",
+        "desc": "RM overlay stays hidden while you share in a Teams meeting",
+        "script": "test:teams", "file": "teams_screenshare_verification.cjs",
+        "prefix": "teams-screenshare-", "mode_key": "teams_mode", "mode_env": "TEAMS_SHARE_MODE",
+    },
+    {
         "key": "coding", "cfg": "run_coding", "default": True,
         "title": "Coding sites",
         "desc": "RM overlay stays hidden on HackerRank, LeetCode, CodeSignal and CoderPad",
@@ -112,6 +119,7 @@ def load_config():
         "rm_app_dir": sibling_app if os.path.isdir(sibling_app) else "",
         "zoom_mode": "window",
         "webex_mode": "window",
+        "teams_mode": "window",
         "schedule_time": "08:30",
         "schedule_freq": "DAILY",
         "backend_url": "https://round-mate-ai.onrender.com",
@@ -129,6 +137,14 @@ def load_config():
         "smtp_user": "",
         "smtp_password": "",
         "email_from": "",
+        "google_email": "",
+        "google_password": "",
+        "zoom_email": "",
+        "zoom_password": "",
+        "webex_email": "",
+        "webex_password": "",
+        "teams_email": "",
+        "teams_password": "",
     }
     for s in SUITES:
         defaults[s["cfg"]] = s["default"]
@@ -159,6 +175,24 @@ def suite_env(cfg, suite):
         env["PLATFORM_HEALTH_URL"] = cfg["backend_url"].strip()
     if cfg.get("automation_key"):
         env["PLATFORM_HEALTH_AUTOMATION_KEY"] = cfg["automation_key"].strip()
+    for cfg_k, env_k in (
+        ("google_email", "GOOGLE_EMAIL"),
+        ("zoom_email", "ZOOM_EMAIL"),
+        ("webex_email", "WEBEX_EMAIL"),
+        ("teams_email", "TEAMS_EMAIL"),
+    ):
+        val = (cfg.get(cfg_k) or "").strip()
+        if val:
+            env[env_k] = val
+    for cfg_k, env_k in (
+        ("google_password", "GOOGLE_PASSWORD"),
+        ("zoom_password", "ZOOM_PASSWORD"),
+        ("webex_password", "WEBEX_PASSWORD"),
+        ("teams_password", "TEAMS_PASSWORD"),
+    ):
+        val = rm_mailer.decrypt_secret(cfg.get(cfg_k, ""))
+        if val:
+            env[env_k] = val
     if suite.get("mode_env"):
         env[suite["mode_env"]] = cfg.get(suite["mode_key"], "window")
     return env
@@ -845,12 +879,13 @@ class AdminSchedulerApp:
         self.btn_show_key = self._button(grid, "Show", self._toggle_key)
         self.btn_show_key.grid(row=1, column=2, padx=(8, 0))
 
-        card = self._section(tab, "Required apps",
-                             "Checks that Zoom, Webex and RM are installed, and installs any that are missing.")
+        card = self._section(tab, "Required apps & auto-login",
+                             "Checks Zoom, Webex, Teams & RM, or saves credentials for auto-login if logged out.")
         row = tk.Frame(card, bg=C["card"])
         row.pack(fill="x")
         self.btn_install = self._button(row, "Check / install apps", self.install_missing_apps)
-        self.btn_install.pack(side="left")
+        self.btn_install.pack(side="left", padx=(0, 8))
+        self._button(row, "Auto-login credentials", self.edit_credentials, "blue").pack(side="left")
         self.lbl_apps = self._label(row, "", 9, C["muted"])
         self.lbl_apps.pack(side="left", padx=(12, 0))
 
@@ -884,6 +919,51 @@ class AdminSchedulerApp:
         self._current_cfg()
         self.refresh_results()
         messagebox.showinfo("Saved", "Settings saved.")
+
+    def edit_credentials(self):
+        win = tk.Toplevel(self.root)
+        win.title("Auto-Login Credentials (Encrypted Locally)")
+        win.geometry("500x400")
+        win.configure(bg=C["bg"])
+        win.transient(self.root)
+        win.grab_set()
+
+        frame = tk.Frame(win, bg=C["bg"], padx=18, pady=16)
+        frame.pack(fill="both", expand=True)
+        self._label(frame, "Used automatically only if an account is logged out. Passwords are encrypted for your Windows account.", 9, C["muted"]).pack(anchor="w", pady=(0, 12))
+
+        fields = [
+            ("Google / Chrome Email", "google_email", False),
+            ("Google / Chrome Password", "google_password", True),
+            ("Zoom Email", "zoom_email", False),
+            ("Zoom Password", "zoom_password", True),
+            ("Webex Email", "webex_email", False),
+            ("Webex Password", "webex_password", True),
+            ("Microsoft Teams Email", "teams_email", False),
+            ("Microsoft Teams Password", "teams_password", True),
+        ]
+        vars_map = {}
+        for label, key, is_pw in fields:
+            r = tk.Frame(frame, bg=C["bg"])
+            r.pack(fill="x", pady=3)
+            self._label(r, label, 9).configure(width=24, anchor="w")
+            lbl = tk.Label(r, text=label, bg=C["bg"], fg=C["text"], font=("Segoe UI", 9), width=24, anchor="w")
+            lbl.pack(side="left")
+            raw = self.cfg.get(key, "")
+            val = rm_mailer.decrypt_secret(raw) if is_pw else raw
+            v = tk.StringVar(value=val)
+            vars_map[key] = (v, is_pw)
+            self._entry(r, v, show="•" if is_pw else "").pack(side="left", fill="x", expand=True, ipady=3)
+
+        def save_creds():
+            for k, (v, is_pw) in vars_map.items():
+                txt = v.get().strip()
+                self.cfg[k] = rm_mailer.encrypt_secret(txt) if (is_pw and txt) else txt
+            save_config(self.cfg)
+            self.append_log("[CREDENTIALS] Saved encrypted auto-login credentials.\n")
+            win.destroy()
+
+        self._button(frame, "Save credentials", save_creds, "green").pack(anchor="e", pady=(14, 0))
 
     def _set_badge(self, key, state, text):
         bg, fg = BADGES[state]
@@ -1136,7 +1216,7 @@ class AdminSchedulerApp:
         proj = cfg["project_dir"]
         app_dir = cfg.get("rm_app_dir") or os.path.join(os.path.dirname(proj), "Sutra-AI-APP")
         self._set_busy(True)
-        self.lbl_apps.config(text="Checking Zoom, Webex & RM…", fg=C["accent"])
+        self.lbl_apps.config(text="Checking Zoom, Webex, Teams & RM…", fg=C["accent"])
 
         def check_or_install_rm():
             rm_paths = [
@@ -1176,6 +1256,7 @@ class AdminSchedulerApp:
         def worker():
             run_suite_process("python zoom_manager.py install", proj, None, self.append_log)
             run_suite_process("python webex_manager.py install", proj, None, self.append_log)
+            run_suite_process("python teams_manager.py install", proj, None, self.append_log)
             check_or_install_rm()
             self.root.after(0, lambda: (
                 self._set_busy(False),
