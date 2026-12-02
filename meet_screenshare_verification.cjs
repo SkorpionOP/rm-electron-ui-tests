@@ -207,9 +207,14 @@ async function main() {
       const gEmail = (process.env.GOOGLE_EMAIL || '').trim();
       const acct = gEmail ? ` (Account: ${gEmail})` : '';
       const warnMsg = `Google Meet is not logged in. Please sign in to Chrome/Google Meet${acct}.`;
-      console.warn(`\n[WARNING] ${warnMsg}\n`);
-      record('Google Meet — opened and signed in', 'meet.google.com', 'not_logged_in (accounts.google.com)', false, warnMsg);
-      throw new RunAborted(warnMsg);
+      console.warn(`\n[WARNING] ${warnMsg}`);
+      console.log('[ACTION REQUIRED] Waiting up to 120s for you to complete sign-in in the opened Chrome window (saved to .meet-profile)...\n');
+      await meetPage.waitForURL((u) => u.hostname === 'meet.google.com', { timeout: 120000 }).catch(() => {});
+      await sleep(3000);
+      if (meetPage.url().includes('accounts.google.com')) {
+        record('Google Meet — opened and signed in', 'meet.google.com', 'not_logged_in (accounts.google.com)', false, warnMsg);
+        throw new RunAborted(warnMsg);
+      }
     }
 
     const onMeet = meetPage.url().includes('meet.google.com') && !meetPage.url().includes('accounts.google.com');
