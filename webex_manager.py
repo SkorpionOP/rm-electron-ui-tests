@@ -158,24 +158,18 @@ def install_webex():
         return {'status': 'error', 'message': f'Webex install failed: {e} ({res.stderr or res.stdout})'}
     return {'status': 'error', 'message': f'Webex install failed: {res.stderr or res.stdout}'}
 
-def auto_login_webex_if_needed(wnd):
-    email = (os.environ.get('WEBEX_EMAIL') or '').strip()
-    password = (os.environ.get('WEBEX_PASSWORD') or '').strip()
-    if not (email and password):
-        return
-    # If Webex is showing its smaller Sign-in window (no Meetings tab), type email -> Enter -> password -> Enter
+def is_webex_logged_out(wnd):
     r = wnd['rect']
-    if (r['right'] - r['left']) < 900:
-        bring_to_front(wnd['hwnd_int'])
-        time.sleep(0.4)
-        click_at((r['left'] + r['right']) // 2, r['top'] + int((r['bottom'] - r['top']) * 0.48))
-        time.sleep(0.3)
-        ps1 = f'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait({json.dumps(email + "{ENTER}")})'
-        subprocess.run(['powershell', '-NoProfile', '-Command', ps1], capture_output=True)
-        time.sleep(3.0)
-        ps2 = f'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait({json.dumps(password + "{ENTER}")})'
-        subprocess.run(['powershell', '-NoProfile', '-Command', ps2], capture_output=True)
-        time.sleep(4.0)
+    return (r['right'] - r['left']) < 900
+
+
+def not_logged_in_warning():
+    email = (os.environ.get('WEBEX_EMAIL') or '').strip()
+    acct = f" (Account: {email})" if email else ""
+    return {
+        'status': 'not_logged_in',
+        'message': f"Webex is not logged in. Please sign in to Webex{acct}."
+    }
 
 def ensure_webex_open():
     main_wnd = find_main_webex()
@@ -194,10 +188,11 @@ def ensure_webex_open():
                 if main_wnd:
                     break
     if main_wnd:
-        auto_login_webex_if_needed(main_wnd)
         bring_to_front(main_wnd['hwnd_int'])
         time.sleep(0.3)
-        main_wnd = find_main_webex()
+        main_wnd = find_main_webex() or main_wnd
+        if is_webex_logged_out(main_wnd):
+            return not_logged_in_warning()
         return {'status': 'open', 'main_window': main_wnd}
     return {'status': 'error', 'message': 'Webex main window not found'}
 

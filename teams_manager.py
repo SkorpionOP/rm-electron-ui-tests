@@ -162,20 +162,18 @@ def find_main_teams():
     return None
 
 
-def auto_login_if_needed(wnd):
-    email = (os.environ.get('TEAMS_EMAIL') or '').strip()
-    password = (os.environ.get('TEAMS_PASSWORD') or '').strip()
+def is_logged_out_window(wnd):
     title = (wnd.get('title') or '').lower()
-    if ('sign in' in title or title == 'microsoft teams') and email and password:
-        bring_to_front(wnd['hwnd_int'])
-        r = wnd['rect']
-        # Click "Use another account" / email field area and enter credentials
-        click_at((r['left'] + r['right']) // 2, r['top'] + int((r['bottom'] - r['top']) * 0.45))
-        time.sleep(0.4)
-        type_text(email + "{ENTER}")
-        time.sleep(2.5)
-        type_text(password + "{ENTER}")
-        time.sleep(4.0)
+    return 'sign in' in title or title == 'microsoft teams'
+
+
+def not_logged_in_warning():
+    email = (os.environ.get('TEAMS_EMAIL') or '').strip()
+    acct = f" (Account: {email})" if email else ""
+    return {
+        'status': 'not_logged_in',
+        'message': f"Microsoft Teams is not logged in. Please sign in to Teams{acct}."
+    }
 
 
 def ensure_teams_open():
@@ -193,8 +191,9 @@ def ensure_teams_open():
             if main_wnd:
                 break
     if main_wnd:
-        auto_login_if_needed(main_wnd)
         bring_to_front(main_wnd['hwnd_int'])
+        if is_logged_out_window(main_wnd):
+            return not_logged_in_warning()
         return {'status': 'open', 'main_window': main_wnd}
     return {'status': 'error', 'message': 'Microsoft Teams main window not found'}
 
@@ -243,7 +242,7 @@ def start_new_meeting():
     # Ensure we are on the Meet tab (video camera icon on left rail) if not already there
     if 'meet |' not in (main_wnd.get('title') or '').lower():
         r = main_wnd['rect']
-        click_at(r['left'] + 28, r['top'] + 168)
+        click_at(r['left'] + 28, r['top'] + 124)
         time.sleep(1.5)
         main_wnd = find_main_teams() or main_wnd
 

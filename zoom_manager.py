@@ -166,30 +166,21 @@ def install_zoom():
         return {'status': 'error', 'message': f'Zoom install failed: {e} ({res.stderr or res.stdout})'}
     return {'status': 'error', 'message': f'Zoom install failed: {res.stderr or res.stdout}'}
 
-def auto_login_zoom_if_needed():
+def not_logged_in_warning():
     email = (os.environ.get('ZOOM_EMAIL') or '').strip()
-    password = (os.environ.get('ZOOM_PASSWORD') or '').strip()
-    login_wnd = find_win('ZPPTEnhanceLoginMainWindowClassEx')
-    if not login_wnd or not (email and password):
-        return False
-    bring_to_front(login_wnd['hwnd_int'])
-    time.sleep(0.5)
-    r = login_wnd['rect']
-    # Click Sign In / Email input in Zoom login window and enter credentials
-    click_at((r['left'] + r['right']) // 2, r['top'] + int((r['bottom'] - r['top']) * 0.42))
-    time.sleep(0.3)
-    ps = f'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait({json.dumps(email + "{TAB}" + password + "{ENTER}")})'
-    subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True)
-    for _ in range(20):
-        time.sleep(1)
-        if find_win('ZPPTMainFrmWndClassEx'):
-            return True
-    return False
+    acct = f" (Account: {email})" if email else ""
+    return {
+        'status': 'not_logged_in',
+        'message': f"Zoom is not logged in. Please sign in to Zoom{acct}."
+    }
 
 def ensure_zoom_open():
-    auto_login_zoom_if_needed()
     main_wnd = find_win('ZPPTMainFrmWndClassEx', visible_only=False)
     if not main_wnd:
+        login_wnd = find_win('ZPPTEnhanceLoginMainWindowClassEx')
+        if login_wnd:
+            bring_to_front(login_wnd['hwnd_int'])
+            return not_logged_in_warning()
         zoom_exe = find_zoom_exe()
         if not zoom_exe:
             ires = install_zoom()
@@ -203,6 +194,8 @@ def ensure_zoom_open():
                 main_wnd = find_win('ZPPTMainFrmWndClassEx', visible_only=False)
                 if main_wnd:
                     break
+                if find_win('ZPPTEnhanceLoginMainWindowClassEx'):
+                    return not_logged_in_warning()
     if main_wnd:
         bring_to_front(main_wnd['hwnd_int'])
         main_wnd = find_win('ZPPTMainFrmWndClassEx', visible_only=False)

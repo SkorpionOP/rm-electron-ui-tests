@@ -205,31 +205,11 @@ async function main() {
 
     if (meetPage.url().includes('accounts.google.com')) {
       const gEmail = (process.env.GOOGLE_EMAIL || '').trim();
-      const gPass = (process.env.GOOGLE_PASSWORD || '').trim();
-      if (gEmail && gPass) {
-        console.log('Attempting Google auto-login with saved credentials...');
-        try {
-          const emailInput = meetPage.locator('input[type="email"]').first();
-          if (await emailInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-            await emailInput.fill(gEmail);
-            await meetPage.locator('#identifierNext button, button:has-text("Next")').first().click();
-            await sleep(2500);
-          }
-          const passInput = meetPage.locator('input[type="password"]').first();
-          if (await passInput.isVisible({ timeout: 8000 }).catch(() => false)) {
-            await passInput.fill(gPass);
-            await meetPage.locator('#passwordNext button, button:has-text("Next")').first().click();
-            await sleep(4000);
-          }
-        } catch (e) {
-          console.warn('Auto-login step warning:', e.message);
-        }
-      }
-      if (meetPage.url().includes('accounts.google.com')) {
-        console.log('\n[ACTION REQUIRED] Complete sign-in / 2FA in the opened Chrome window (saved to .meet-profile)...');
-        await meetPage.waitForURL((u) => u.hostname === 'meet.google.com', { timeout: 120000 }).catch(() => {});
-        await sleep(3000);
-      }
+      const acct = gEmail ? ` (Account: ${gEmail})` : '';
+      const warnMsg = `Google Meet is not logged in. Please sign in to Chrome/Google Meet${acct}.`;
+      console.warn(`\n[WARNING] ${warnMsg}\n`);
+      record('Google Meet — opened and signed in', 'meet.google.com', 'not_logged_in (accounts.google.com)', false, warnMsg);
+      throw new RunAborted(warnMsg);
     }
 
     const onMeet = meetPage.url().includes('meet.google.com') && !meetPage.url().includes('accounts.google.com');

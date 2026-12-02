@@ -158,8 +158,23 @@ async function main() {
   currentSection = '1. Microsoft Teams Meeting & Live Share';
   const teamsRes = runPython('teams_manager.py', ['open']);
   const teamsOpen = teamsRes && teamsRes.status === 'open';
+  const teamsMsg = teamsRes && teamsRes.message ? teamsRes.message : '';
+  if (teamsRes && teamsRes.status === 'not_logged_in') {
+    console.warn(`\n[WARNING] ${teamsMsg}\n`);
+  }
   record('Microsoft Teams — launched and brought to foreground', 'open and active',
-    teamsOpen ? `HWND: ${teamsRes.main_window.hwnd}` : 'error', teamsOpen);
+    teamsOpen ? `HWND: ${teamsRes.main_window.hwnd}` : (teamsRes ? teamsRes.status : 'error'), teamsOpen, teamsMsg);
+  if (!teamsOpen) {
+    await reportPlatformHealth('teams', {
+      status: 'failed',
+      latencyMs: Date.now() - startedAt,
+      result: teamsRes && teamsRes.status === 'not_logged_in' ? 'Microsoft Teams not logged in' : 'Teams failed to open',
+      error: teamsMsg || 'Microsoft Teams could not be opened',
+      troubleshooting: teamsMsg || 'Open Microsoft Teams and sign in before running verification.',
+    });
+    generateReportHtml(OUT, results);
+    process.exit(1);
+  }
 
   const meetRes = runPython('teams_manager.py', ['start_meeting']);
   const inMeeting = meetRes && (meetRes.status === 'in_meeting' || meetRes.status === 'already_in_meeting');
