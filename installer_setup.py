@@ -128,7 +128,7 @@ def perform_install(install_dir, rm_app_dir, sched_time, backend_url, api_key, l
     cfg = {
         "run_zoom": True, "zoom_mode": "window",
         "run_webex": True, "webex_mode": "window",
-        "run_teams": True, "teams_mode": "window",
+        "run_teams": True, "teams_mode": "screen",
         "run_meet": True, "run_coding": True, "run_core": False,
         "schedule_freq": "DAILY",
         "catchup_prompt": True,

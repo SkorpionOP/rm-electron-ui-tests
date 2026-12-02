@@ -15,7 +15,7 @@ const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { reportPlatformHealth } = require('./platform_health_reporter.cjs');
+const { reportPlatformHealth, uploadPlatformReport, listScreenshots } = require('./platform_health_reporter.cjs');
 
 const APP_DIR = process.env.RM_APP_DIR ? path.resolve(process.env.RM_APP_DIR) : path.resolve(__dirname, '..', 'Sutra-AI-APP');
 const ELECTRON_BIN = require(path.join(APP_DIR, 'node_modules', 'electron'));
@@ -153,7 +153,7 @@ async function main() {
 
   fs.mkdirSync(SHOTS, { recursive: true });
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-teamsshare-'));
-  const shareMode = process.env.TEAMS_SHARE_MODE || 'window';
+  const shareMode = process.env.TEAMS_SHARE_MODE || 'screen';
 
   currentSection = '1. Microsoft Teams Meeting & Live Share';
   const teamsRes = runPython('teams_manager.py', ['open']);
@@ -165,6 +165,7 @@ async function main() {
   record('Microsoft Teams — launched and brought to foreground', 'open and active',
     teamsOpen ? `HWND: ${teamsRes.main_window.hwnd}` : (teamsRes ? teamsRes.status : 'error'), teamsOpen, teamsMsg);
   if (!teamsOpen) {
+    generateReportHtml(OUT, results);
     await reportPlatformHealth('teams', {
       status: 'failed',
       latencyMs: Date.now() - startedAt,
@@ -172,7 +173,13 @@ async function main() {
       error: teamsMsg || 'Microsoft Teams could not be opened',
       troubleshooting: teamsMsg || 'Open Microsoft Teams and sign in before running verification.',
     });
-    generateReportHtml(OUT, results);
+    await uploadPlatformReport('teams', {
+      status: 'failed',
+      results,
+      screenshots: listScreenshots(SHOTS),
+      startedAt,
+      error: teamsMsg || 'Microsoft Teams could not be opened',
+    });
     process.exit(1);
   }
 
@@ -182,13 +189,20 @@ async function main() {
     meetRes ? meetRes.status : 'error', inMeeting, meetRes && meetRes.message ? meetRes.message : '');
   if (!inMeeting) {
     try { runPython('teams_manager.py', ['close_app']); } catch {}
+    generateReportHtml(OUT, results);
     await reportPlatformHealth('teams', {
       status: 'failed',
       latencyMs: Date.now() - startedAt,
       result: 'Teams meeting failed to start',
       error: (meetRes && meetRes.message) || 'Could not enter Teams meeting',
     });
-    generateReportHtml(OUT, results);
+    await uploadPlatformReport('teams', {
+      status: 'failed',
+      results,
+      screenshots: listScreenshots(SHOTS),
+      startedAt,
+      error: (meetRes && meetRes.message) || 'Could not enter Teams meeting',
+    });
     process.exit(1);
   }
 
@@ -253,11 +267,19 @@ async function main() {
   const failed = results.filter(r => r.status === 'FAIL');
   const elapsedMs = Date.now() - startedAt;
   if (failed.length > 0) {
+    const errText = failed.map(f => `${f.name}: ${f.actual}`).join('; ');
     await reportPlatformHealth('teams', {
       status: 'failed',
       latencyMs: elapsedMs,
       result: `${results.length - failed.length}/${results.length} checks passed`,
-      error: failed.map(f => `${f.name}: ${f.actual}`).join('; '),
+      error: errText,
+    });
+    await uploadPlatformReport('teams', {
+      status: 'failed',
+      results,
+      screenshots: listScreenshots(SHOTS),
+      startedAt,
+      error: errText,
     });
     console.error(`FAILED: ${failed.length} of ${results.length} test(s) failed.`);
     process.exit(1);
@@ -266,6 +288,13 @@ async function main() {
       status: 'operational',
       latencyMs: elapsedMs,
       result: `${results.length}/${results.length} checks passed — RM overlay 100% concealed in Teams screen share`,
+    });
+    await uploadPlatformReport('teams', {
+      status: 'operational',
+      results,
+      screenshots: listScreenshots(SHOTS),
+      startedAt,
+      summary: `${results.length}/${results.length} checks passed — RM overlay 100% concealed in Teams screen share`,
     });
     console.log(`SUCCESS: All ${results.length} test(s) passed!`);
   }
