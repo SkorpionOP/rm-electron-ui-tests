@@ -212,6 +212,12 @@ class SetupWizard:
         self.btn = tk.Button(outer, text="Install & Enable Daily Morning Schedule", command=self.start_install, bg="#16a34a", fg="#ffffff", relief="flat", padx=16, pady=8, font=("Segoe UI", 10, "bold"), cursor="hand2")
         self.btn.pack(anchor="e")
 
+    def launch_and_close(self):
+        exe_path = os.path.join(self.var_dir.get().strip(), "RM-Admin-Scheduler.exe")
+        if os.path.isfile(exe_path):
+            subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path), creationflags=NO_WINDOW)
+        self.root.destroy()
+
     def start_install(self):
         self.btn.config(state="disabled", text="Installing...")
 
@@ -226,7 +232,7 @@ class SetupWizard:
             )
 
             def done():
-                self.btn.config(state="normal", text="Done")
+                self.btn.config(state="normal", text="Open RM Admin Scheduler", command=self.launch_and_close)
                 if warnings:
                     messagebox.showwarning("Installed with warnings", "\n\n".join(warnings))
                 else:
